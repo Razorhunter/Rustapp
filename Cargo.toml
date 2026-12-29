@@ -9,6 +9,10 @@ description = "A modular Rust web framework built on Axum and SQLx"
 [lib]
 name = "rust_app"
 
+[[bin]]
+name = "app"
+path = "src/main.rs"
+
 [dependencies]
 axum="0.8"
 sea-query = { version = "1.0.2", default-features = false, features = ["backend-postgres", "thread-safe"]}
