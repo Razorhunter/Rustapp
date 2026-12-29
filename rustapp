@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+"""Vantara Kit v3+ • Artisan-style module generator, Python 3.9+."""
+import argparse
+import json
+import fcntl
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MODULES = ROOT / "src/modules"
+ROUTES = ROOT / "src/routes/mod.rs"
+MIG = ROOT / "migrations"
+RESERVED = set("""as break const continue crate else enum extern false fn for if impl in let loop match mod move mut pub ref return self static struct super trait true type unsafe use where while async await dyn abstract become box do final macro override priv typeof unsized virtual yield try gen health tests test sqlx axum serde std core modules routes _sqlx_migrations""".split())
+TYPES = {
+    'string': ('String','VARCHAR(255)'), 'text': ('String','TEXT'),
+    'int': ('i32','INTEGER'), 'bigint': ('i64','BIGINT'),
+    'bool': ('bool','BOOLEAN')
+}
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def rust_name(name):
+    result = name.replace('-', '_')
+    check(re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',result) and result != '_',
+          f'Nama crate tidak sah: {name!r}')
+    return result
+
+def crate_name():
+    manifest = ROOT / 'Cargo.toml'
+    try:
+        import tomllib
+    except ImportError:
+        # Python 3.9/3.10: ask Cargo for the actual library target.
+        check(shutil.which('cargo'), 'Gunakan Python 3.11+ atau pasang Cargo.')
+        raw = subprocess.check_output(['cargo','metadata','--no-deps','--format-version','1',
+                                       '--manifest-path',str(manifest)],cwd=ROOT)
+        targets = [t['name'] for pkg in json.loads(raw)['packages']
+                   if Path(pkg['manifest_path']).resolve()==manifest
+                   for t in pkg['targets'] if 'lib' in t['kind'] or 'rlib' in t['kind']]
+        check(len(targets)==1, 'Target library tidak ditemui.')
+        return rust_name(targets[0])
+    cfg = tomllib.loads(manifest.read_text())
+    name = cfg.get('lib',{}).get('name') or cfg.get('package',{}).get('name')
+    check(isinstance(name,str), 'Tetapkan [package].name dalam Cargo.toml projek ini.')
+    return rust_name(name)
+
+def sync(args):
+    old, new = rust_name(args.previous), crate_name()
+    # Only rewrite leading import paths, never string literals on normal code lines.
+    pattern = re.compile(r'(?m)^([ \t]*(?:pub(?:\(crate\))?\s+)?use[ \t]+(?:::)?[ \t]*)'
+                         + re.escape(old) + r'(?=::)')
+    edits = {}
+    if old != new:
+        for folder in ('src','tests'):
+            for path in sorted((ROOT/folder).rglob('*.rs')):
+                check(not path.is_symlink() and ROOT in path.resolve().parents, 'Fail symlink ditolak.')
+                before = path.read_bytes()
+                after = pattern.sub(lambda m:m[1]+new, before.decode()).encode()
+                if before != after:
+                    edits[path]=(before,after)
+                    print('  ~',path.relative_to(ROOT))
+    print(f'{old} -> {new} ({len(edits)} fail)')
+    if args.dry_run or not edits: return
+    changed=[]
+    try:
+        for path,(before,after) in edits.items():
+            check(path.read_bytes()==before, 'Fail berubah semasa proses.')
+            changed.append(path)
+            path.write_bytes(after)
+    except BaseException:
+        for path in changed: path.write_bytes(edits[path][0])
+        raise
+
+def identifier(name):
+    check(re.fullmatch(r'[a-z][a-z0-9]*(?:_[a-z0-9]+)*',name)
+          and len(name)<=63 and name not in RESERVED and not name.startswith('pg_'),
+          f'Nama tidak sah atau dikhaskan: {name!r}. Guna snake_case.')
+
+def parse_fields(spec):
+    fields = {}
+    for pair in spec.split(','):
+        key, _, kind = pair.strip().partition(':')
+        identifier(key)
+        check(key != 'id' and key not in fields, f'Medan {key} sudah wujud.')
+        check(kind in TYPES, 'Jenis disokong: '+', '.join(TYPES))
+        fields[key] = TYPES[kind]
+    check(len(fields)<=100, 'Maksimum 100 medan.')
+    return fields
+
+MOD = r'''mod controller;
+mod model;
+mod repository;
+pub mod routes;
+mod service;
+mod validation;
+'''
+
+CONTROLLER = r'''use super::{
+    model::{Input, Record},
+    service,
+};
+use crate::error::AppError;
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
+use sqlx::PgPool;
+
+pub(super) async fn list(State(db): State<PgPool>) -> Result<Json<Vec<Record>>, AppError> {
+    Ok(Json(service::list(&db).await?))
+}
+
+pub(super) async fn read(
+    State(db): State<PgPool>,
+    Path(id): Path<i64>,
+) -> Result<Json<Record>, AppError> {
+    Ok(Json(service::read(&db, id).await?))
+}
+
+pub(super) async fn create(
+    State(db): State<PgPool>,
+    Json(input): Json<Input>,
+) -> Result<(StatusCode, Json<Record>), AppError> {
+    Ok((
+        StatusCode::CREATED,
+        Json(service::create(&db, input).await?),
+    ))
+}
+
+pub(super) async fn update(
+    State(db): State<PgPool>,
+    Path(id): Path<i64>,
+    Json(input): Json<Input>,
+) -> Result<Json<Record>, AppError> {
+    Ok(Json(service::update(&db, id, input).await?))
+}
+
+pub(super) async fn remove(
+    State(db): State<PgPool>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, AppError> {
+    service::remove(&db, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+'''
+
+ROUTES_TEMPLATE = r'''use super::controller as c;
+use axum::{Router, routing::get};
+use sqlx::PgPool;
+pub fn router() -> Router<PgPool> {
+    Router::new()
+        .route("/__TABLE__", get(c::list).post(c::create))
+        .route("/__TABLE__/{id}", get(c::read).put(c::update).delete(c::remove))
+}
+'''
+
+REPOSITORY = r'''use super::model::{Input, Record};
+use sqlx::PgPool;
+use __CRATE__::{
+    database::{DB, Desc, Fields},
+    fields,
+};
+
+type Result<T> = std::result::Result<T, sqlx::Error>;
+const COLUMNS: [&str; __LEN__] = [__COLUMNS__];
+
+fn data(i: Input) -> Fields {
+    fields![__DATA__]
+}
+
+pub(super) async fn list(db: &PgPool) -> Result<Vec<Record>> {
+    DB::table("__TABLE__")
+        .select(COLUMNS)
+        .order_by("id", Desc)
+        .get(db)
+        .await
+}
+
+pub(super) async fn read(db: &PgPool, id: i64) -> Result<Record> {
+    DB::table("__TABLE__")
+        .select(COLUMNS)
+        .where_eq("id", id)
+        .first(db)
+        .await
+}
+
+pub(super) async fn create(db: &PgPool, i: Input) -> Result<Record> {
+    DB::table("__TABLE__").insert(data(i)).returning(db).await
+}
+
+pub(super) async fn update(db: &PgPool, id: i64, i: Input) -> Result<Record> {
+    DB::table("__TABLE__")
+        .where_eq("id", id)
+        .update(data(i))
+        .returning(db)
+        .await
+}
+
+pub(super) async fn remove(db: &PgPool, id: i64) -> Result<()> {
+    let affected = DB::table("__TABLE__")
+        .where_eq("id", id)
+        .delete()
+        .execute(db)
+        .await?;
+    if affected == 0 {
+        return Err(sqlx::Error::RowNotFound);
+    }
+    Ok(())
+}
+'''
+
+SERVICE = r'''use super::{
+    model::{Input, Record},
+    repository, validation,
+};
+use crate::error::AppError;
+use sqlx::PgPool;
+
+fn validated(i: Input) -> Result<Input, AppError> {
+    validation::normalize(i).map_err(AppError::Invalid)
+}
+
+fn write_error(e: sqlx::Error) -> AppError {
+    if e.as_database_error()
+        .is_some_and(|d| d.is_unique_violation())
+    {
+        return AppError::Conflict("Rekod sudah wujud.");
+    }
+    e.into()
+}
+
+pub(super) async fn list(db: &PgPool) -> Result<Vec<Record>, AppError> {
+    Ok(repository::list(db).await?)
+}
+
+pub(super) async fn read(db: &PgPool, id: i64) -> Result<Record, AppError> {
+    Ok(repository::read(db, id).await?)
+}
+
+pub(super) async fn create(db: &PgPool, i: Input) -> Result<Record, AppError> {
+    repository::create(db, validated(i)?)
+        .await
+        .map_err(write_error)
+}
+
+pub(super) async fn update(db: &PgPool, id: i64, i: Input) -> Result<Record, AppError> {
+    repository::update(db, id, validated(i)?)
+        .await
+        .map_err(write_error)
+}
+
+pub(super) async fn remove(db: &PgPool, id: i64) -> Result<(), AppError> {
+    Ok(repository::remove(db, id).await?)
+}
+'''
+
+def render(name, fields):
+    decl = '\n'.join(f'    pub(super) {k}: {t},' for k,(t,_) in fields.items())
+    model = f"""use serde::{{Deserialize, Serialize}};
+
+#[derive(Serialize, sqlx::FromRow)]
+pub(super) struct Record {{
+    pub(super) id: i64,
+{decl}
+}}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Input {{
+{decl}
+}}
+"""
+    columns = ['    "id" BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY']
+    checks = []
+    for key,(rust,sql) in fields.items():
+        column = f'    "{key}" {sql} NOT NULL'
+        if rust == 'String':
+            column += f' CHECK (length(trim("{key}")) > 0)'
+            limit = f' || i.{key}.chars().count() > 255' if sql=='VARCHAR(255)' else ''
+            checks.append(f"""    i.{key} = i.{key}.trim().to_owned();
+    if i.{key}.is_empty() || i.{key}.contains('\\0'){limit} {{
+        return Err("Medan {key} tidak sah.");
+    }}""")
+        columns.append(column)
+    migration = f'CREATE TABLE "{name}" (\n'+',\n'.join(columns)+'\n);\n'
+    param = 'mut i' if checks else 'i'
+    validation = "use super::model::Input;\n\npub(super) fn normalize("+param+": Input) -> Result<Input, &'static str> {\n"
+    validation += '\n'.join(checks)+'\n    Ok(i)\n}\n'
+    repo = (REPOSITORY.replace('__CRATE__',crate_name()).replace('__LEN__',str(len(fields)+1))
+        .replace('__COLUMNS__',', '.join(f'"{k}"' for k in ['id',*fields]))
+        .replace('__DATA__',', '.join(f'"{k}" => i.{k}' for k in fields)))
+    files = {'mod':MOD,'controller':CONTROLLER,'model':model,'repository':repo,
+             'service':SERVICE,'routes':ROUTES_TEMPLATE,'validation':validation}
+    return {k+'.rs':v.replace('__TABLE__',name) for k,v in files.items()},migration
+
+def plan(args):
+    name = args.name
+    identifier(name)
+    target = MODULES/name
+    check(not target.exists() and not target.is_symlink(), 'Modul sudah wujud. Fail asal dikekalkan.')
+    files,sql = render(name,parse_fields(args.fields))
+    entry = MODULES/'mod.rs'
+    mods,router = entry.read_text(),ROUTES.read_text()
+    check(not re.search(r'\bmod\s+'+name+r'\b',mods) and
+          not re.search(r'::'+name+r'::|"/(?:api/)?'+name+r'(?:/|")',router), 'Modul atau route sudah didaftarkan.')
+    # Keep the existing router chain, appending one merge before its semicolon.
+    anchor = list(re.finditer(r'\blet\s+api\s*=\s*Router::new\(\)[^;]*;',router))
+    check(len(anchor)==1 and '.nest("/api", api)' in router, 'Struktur router berbeza daripada Vantara Kit v3. Tiada perubahan.')
+    pos=anchor[0].end()-1
+    merged=router[:pos]+'\n        .merge(crate::modules::'+name+'::routes::router())'+router[pos:]
+    changes={entry:(mods,mods.rstrip()+f'\npub mod {name};\n'),ROUTES:(router,merged)}
+    new={target/k:v for k,v in files.items()}
+    if not args.no_migration:
+        check(MIG.is_dir(),'Folder migrations tiada.')
+        versions=[0]
+        for path in MIG.glob('*.sql'):
+            prefix=path.name.split('_')[0]
+            if prefix.isdigit():
+                versions.append(int(prefix))
+            check(not re.search(r'\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?"?'+name+r'"?\s*\(',path.read_text(),re.I),
+                  'Jadual sudah ada dalam migration. Guna --no-migration jika schema sepadan.')
+        new[MIG/f'{max(versions)+1:03d}_create_{name}.sql']=sql
+    return target,new,changes
+
+def generate(args):
+    target,new,changes=plan(args)
+    for p in new: print('  +',p.relative_to(ROOT))
+    for p in changes: print('  ~',p.relative_to(ROOT))
+    if args.dry_run:
+        print('Pratonton sahaja. Tiada fail ditulis.')
+        return
+    created,edited=[],[]
+    target.mkdir()
+    try:
+        for path,body in new.items():
+            with path.open('x') as out:
+                created.append(path)
+                out.write(body)
+        if shutil.which('rustfmt'):
+            subprocess.run(['rustfmt','--edition','2024',str(target/'mod.rs')],check=True)
+        for path,(old,body) in changes.items():
+            check(path.read_text()==old,'Fail berubah semasa penjanaan.')
+            edited.append(path)
+            path.write_text(body)
+    except BaseException:
+        for path in edited: path.write_text(changes[path][0])
+        for path in created: path.unlink(missing_ok=True)
+        target.rmdir()
+        raise
+    print(f'CRUD /api/{args.name} siap. Jalankan docker compose up -d --build')
+
+def main():
+    parser=argparse.ArgumentParser(prog='./vantara',description='Vantara Kit CLI')
+    sub=parser.add_subparsers(dest='command')
+    sub.add_parser('list',help='Senarai arahan')
+    sub.add_parser('module:list',help='Senarai folder modul')
+    sub.add_parser('crate:name',help='Nama crate untuk import Rust')
+    rename=sub.add_parser('crate:sync',help='Selaraskan import lama dalam src dan tests')
+    rename.add_argument('--from',dest='previous',required=True,help='Nama crate lama')
+    rename.add_argument('--dry-run',action='store_true')
+    make=sub.add_parser('make:module',help='Jana tujuh fail CRUD, route API dan migration')
+    make.add_argument('name',help='Nama modul dan jadual, contoh suppliers')
+    make.add_argument('--fields',default='name:string',help='Contoh name:string,active:bool,qty:int')
+    make.add_argument('--dry-run',action='store_true',help='Pratonton perubahan')
+    make.add_argument('--no-migration',action='store_true',help='Guna jadual sedia ada')
+    args=parser.parse_args()
+    if args.command in (None,'list'):
+        parser.print_help()
+        return
+    if args.command=='crate:name':
+        print(crate_name())
+        return
+    if args.command=='module:list':
+        for p in sorted(MODULES.glob('*/mod.rs')): print(p.parent.name)
+        return
+    with (MODULES/'mod.rs').open() as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        if args.command=='crate:sync': sync(args)
+        else: generate(args)
+
+if __name__=='__main__':
+    try: main()
+    except (ValueError,OSError,subprocess.CalledProcessError) as exc:
+        sys.exit(f'Ralat: {exc}')

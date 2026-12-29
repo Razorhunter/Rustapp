@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+[x-cloak] {
+  display: none !important;
+}
+button:disabled {
+  opacity: 0.5;
+}
+button:hover {
+  filter: brightness(0.91);
+  text-decoration: underline;
+}
+input,
+select {
+  border: 1px solid #ccd6de;
+  border-radius: 8px;
+  padding: 10px 14px;
+  min-width: 0;
+  background: white;
+}
+dialog::backdrop {
+  background: #10283988;
+}
+td,
+th {
+  padding: 16px 20px;
+}
+td {
+  border-top: 1px solid #edf0f3;
+}

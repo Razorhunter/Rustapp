@@ -1,0 +1,21 @@
+[package]
+name="rust-app"
+version="0.1.0"
+edition="2024"
+authors = ["Hafifi"]
+license = "MIT"
+description = "A modular Rust web framework built on Axum and SQLx"
+
+[lib]
+name = "rust_app"
+
+[dependencies]
+axum="0.8"
+sea-query = { version = "1.0.2", default-features = false, features = ["backend-postgres", "thread-safe"]}
+sea-query-binder = { version = "0.7", features = ["sqlx-postgres"] }
+serde={version="1", features=["derive"]}
+sqlx={version="0.9.1",default-features=false,features=["postgres","runtime-tokio","macros","migrate"]}
+tokio={version="1", features=["full"]}
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
