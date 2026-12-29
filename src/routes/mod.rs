@@ -1,12 +1,14 @@
+mod api;
 mod health;
-use crate::modules::items;
-use axum::{Router, routing::get};
+mod web;
+use axum::{Router, routing::any};
 use sqlx::PgPool;
 pub fn router(db: PgPool) -> Router {
-    let api = Router::new()
-        .route("/health", get(health::check))
-        .merge(items::routes::router());
-    Router::new().nest("/api", api).with_state(db)
+    Router::new()
+        .nest("/api", api::router())
+        .route("/api/", any(api::not_found))
+        .merge(web::router())
+        .with_state(db)
 }
 
 #[cfg(test)]

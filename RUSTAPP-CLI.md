@@ -1,49 +1,74 @@
-# Nama crate automatik
+# Rustapp CLI — Web + API
 
-Setiap kali make:module dipanggil, CLI membaca [lib].name dahulu. Jika tiada, CLI menggunakan [package].name dengan sempang ditukar ke garis bawah. Contohnya nama pakej shtj-api menjadi shtj_api. Gunakan nama library Rust yang sah seperti hasil_core untuk [lib].name.
+Jalankan dari root projek dengan Python 3.11+ (atau Python 3.9–3.10 dengan Cargo). `rustfmt` digunakan jika tersedia.
 
-    ./rustapp crate:name
-    ./rustapp crate:sync --from rustapp_kit --dry-run
-    ./rustapp crate:sync --from rustapp_kit
-    ./rustapp make:module suppliers
+```bash
+./rustapp list
+./rustapp module:list
+./rustapp make:module suppliers --dry-run
+./rustapp make:module suppliers --fields name:string,active:bool
+./rustapp make:module products --mode api --fields name:string,qty:int
+./rustapp make:module about --mode web
+```
 
-crate:sync hanya perlu untuk import lama. Ia mencari baris use, pub use dan pub(crate) use yang bermula dengan nama crate lama dalam fail Rust di src/ dan tests/. Semak git diff. Laluan dalam macro, penggunaan terus di tengah kod dan dokumentasi perlu disemak sendiri. Gunakan ./rustapp untuk modul baharu.
+| Mod | Fail dan route yang dijana |
+| --- | --- |
+| `both` (lalai) | CRUD `/api/<nama>`, halaman senarai `/<nama>`, migration |
+| `api` | CRUD `/api/<nama>` dan migration |
+| `web` | Halaman `/<nama>` sahaja; tiada API, model atau migration |
 
-## Docker v3
+Mod API menghasilkan `controller.rs`, `model.rs`, `repository.rs`, `routes.rs`, `service.rs`, `validation.rs` dan `mod.rs`. Mod web menghasilkan `web.rs` dan `web/views/<nama>/index.html`. Mod `both` menggabungkan kedua-duanya.
 
-Jika hanya menukar [lib].name, nama binary sedia ada kekal. Jika menukar [package].name, tambah blok berikut sekali dalam Cargo.toml supaya Dockerfile v3 masih menjumpai binary. Jika sudah ada [[bin]] untuk src/main.rs, kemas kini blok itu.
+CLI mendaftar modul dalam `src/modules/mod.rs`, API dalam `src/routes/api.rs`, dan web dalam `src/routes/web.rs`. NGINX memproksi semua route kepada Axum; tiada perubahan NGINX diperlukan apabila menambah modul. Generator menolak nama/fail sedia ada dan mengembalikan perubahan jika penulisan atau pemformatan gagal.
 
-    [[bin]]
-    name = "rustapp-kit"
-    path = "src/main.rs"
+Halaman `both` ialah senarai baca sahaja menggunakan `/js/resource.js`; ia mengambil rekod daripada API dan memaparkan nilai sebagai teks. Bina borang mengikut domain modul jika perlu; contoh UI CRUD lengkap ada dalam modul inventori. Halaman `web` ialah HTML asas tanpa panggilan API. Untuk data yang dirender di server, tambah extractor `State<PgPool>` pada controller web dan gunakan service/repository yang sama.
 
-Jalankan cargo check untuk menyelaraskan Cargo.lock selepas penukaran nama pakej. Kemudian jalankan cargo test --locked dan docker compose up -d --build. Jika tiada Cargo di host, jalankan arahan Cargo dalam container Rust yang memasang folder projek sebagai bind mount.
+## Medan dan migration
 
-# Rustapp CLI untuk Rustapp DB
+Nama modul/jadual/path menggunakan snake_case. Medan lalai ialah `name:string`; `id BIGINT` dijana automatik. Semua medan input wajib.
 
-Ekstrak dua fail ke root projek yang mengandungi Cargo.toml. Jalankan pada Ubuntu dengan Python 3.11+ atau Python 3.9–3.10 dengan Cargo. rustfmt digunakan jika tersedia. Tiada perubahan kepada Cargo.toml atau Dockerfile. Jangan jalankan dalam container runtime.
+| Jenis | Rust | PostgreSQL |
+| --- | --- | --- |
+| string | String | VARCHAR(255), 1–255 aksara selepas trim |
+| text | String | TEXT, tidak kosong selepas trim |
+| int | i32 | INTEGER |
+| bigint | i64 | BIGINT |
+| bool | bool | BOOLEAN |
 
-    chmod +x rustapp
-    ./rustapp list
-    ./rustapp module:list
-    ./rustapp make:module suppliers --dry-run
-    ./rustapp make:module suppliers
-    ./rustapp make:module products --fields name:string,qty:int,active:bool,price_sen:bigint,description:text
+Tambah validasi domain dalam `validation.rs` dan `service.rs`. Untuk nilai BIGINT di luar julat integer selamat JavaScript, sesuaikan representasi JSON/UI sebelum menggunakannya dalam browser.
 
-## Hasil
+Migration bernombor seterusnya dicipta dalam `migrations/`. Gunakan `--no-migration` untuk jadual sedia ada yang sepadan. `--fields` dan `--no-migration` hanya diterima oleh mod `api`/`both`. Semak migration sebelum startup kerana SQLx menjalankannya secara automatik.
 
-Setiap modul menerima tujuh fail dalam src/modules/<nama> untuk route, controller, model, validasi, service, repository dan mod.rs. Query menggunakan DB::table(). Generator mendaftar modul dalam src/modules/mod.rs dan menyambungkan router dalam src/routes/mod.rs. Ia menjana API sahaja. Tiada view atau JavaScript baharu.
+## Bina dan uji
 
-Nama modul, jadual dan path sama. Gunakan snake_case. id BIGINT dijana automatik. Medan lalai ialah name:string. Semua medan wajib. Jenis string menerima 1–255 aksara, text menerima teks tanpa had 255, int ialah i32, bigint ialah i64 dan bool ialah boolean. Validasi teks membuang ruang awal dan akhir. Tambah peraturan domain dalam validation.rs dan service.rs.
+```bash
+docker compose up -d --build
+curl -i http://127.0.0.1:8080/suppliers
+curl -i http://127.0.0.1:8080/api/suppliers -H 'Content-Type: application/json' -d '{"name":"Pembekal A","active":true}'
+curl -i http://127.0.0.1:8080/api/suppliers
+```
 
-Migration bernombor seterusnya dicipta dalam migrations/. Untuk jadual sedia ada yang sepadan, tambah --no-migration. Semak migration sebelum menjalankan aplikasi kerana SQLx menjalankannya semasa startup. Generator menolak folder modul sedia ada. Jika struktur router telah diubah banyak, semak keserasian dengan v3. Semak perubahan dengan git diff dan git status.
+Gunakan ID daripada POST untuk GET, PUT dan DELETE di `/api/suppliers/{id}`. PUT memerlukan semua medan input. View dimasukkan dalam binary Rust; bina semula selepas perubahan HTML. Lihat README untuk menjalankan Axum tanpa NGINX.
 
-## Jalankan dan uji
+```bash
+cargo test --locked
+python3 tests/test_cli.py
+RUSTAPP_CHECK_GENERATED=1 python3 tests/test_cli.py
+python3 tests/smoke.py
+```
 
-    docker compose up -d --build
-    curl -i http://127.0.0.1:8080/api/suppliers -H 'Content-Type: application/json' -d '{"name":"Pembekal A"}'
-    curl -i http://127.0.0.1:8080/api/suppliers
+## Nama crate
 
-Gunakan id daripada respons POST untuk GET, PUT dan DELETE di /api/suppliers/{id}. PUT perlu semua medan input. Jika NGINX masih menggunakan alamat container API lama, jalankan docker compose restart web. Jika port 8080 tidak diterbitkan, sesuaikan URL dengan konfigurasi tempatan.
+CLI membaca `[lib].name`, kemudian `[package].name` dengan sempang ditukar kepada garis bawah. Binary projek ini kekal `app` seperti `[[bin]]` dalam Cargo.toml dan Dockerfile.
 
-API demo v3 tiada autentikasi. Setiap modul baharu terus tersedia kepada sesiapa yang boleh mencapai API selepas deploy. Semak kawalan akses sebelum menggunakan data sebenar.
+```bash
+./rustapp crate:name
+./rustapp crate:sync --from vantara_kit --dry-run
+./rustapp crate:sync --from vantara_kit
+```
+
+`crate:sync` hanya menggantikan import `use`, `pub use`, dan `pub(crate) use` yang bermula dengan nama crate lama dalam `src/` dan `tests/`. Semak `git diff`; macro, laluan di tengah kod dan dokumentasi perlu disemak sendiri.
+
+`python3 scripts/module.py suppliers` ialah alias kepada `./rustapp make:module suppliers` dan kini turut menjana CRUD serta migration. Gunakan `--dry-run` untuk pratonton.
+
+Demo ini belum mempunyai autentikasi. Modul yang didaftarkan tersedia kepada semua pengguna yang boleh mencapai aplikasi.

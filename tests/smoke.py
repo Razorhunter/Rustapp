@@ -1,11 +1,15 @@
 """Jalankan selepas docker compose up -d --build."""
 import json
+import argparse
 import time
 import uuid
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-base = 'http://127.0.0.1:8080/api'
+parser = argparse.ArgumentParser()
+parser.add_argument('--base-url', default='http://127.0.0.1:8080')
+origin = parser.parse_args().base_url.rstrip('/')
+base = origin + '/api'
 for attempt in range(60):
     try:
         with urlopen(base + '/health', timeout=3) as r:
@@ -15,6 +19,24 @@ for attempt in range(60):
         if attempt == 59:
             raise
         time.sleep(1)
+
+for path, content_type in [('/', 'text/html'), ('/items', 'text/html'),
+                           ('/style.css', 'text/css'), ('/assets/style.css', 'text/css'),
+                           ('/alpine.js', 'javascript'), ('/js/items.js', 'javascript'),
+                           ('/js/resource.js', 'javascript')]:
+    with urlopen(origin + path, timeout=10) as response:
+        assert response.status == 200, path
+        assert content_type in response.headers['Content-Type'], path
+        assert response.read(), path
+for path, content_type in [('/not-found', 'text/html'), ('/api/not-found', 'application/json')]:
+    try:
+        urlopen(origin + path, timeout=10)
+        raise AssertionError(f'{path} should return 404')
+    except HTTPError as response:
+        assert response.code == 404, path
+        assert content_type in response.headers['Content-Type'], path
+        response.close()
+print('Web + assets + route isolation OK')
 
 
 def call(method, path='', data=None, expected=200):
