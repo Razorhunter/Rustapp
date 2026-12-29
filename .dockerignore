@@ -1,4 +1,5 @@
 .env
 target
 .git
-web
+web/node_modules
+web/public

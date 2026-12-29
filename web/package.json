@@ -1,0 +1,11 @@
+{
+  "name": "rustapp-web",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "alpinejs": "3.14.9",
+    "tailwindcss": "3.4.17"
+  }
+}
