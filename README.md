@@ -13,7 +13,7 @@ Buka http://127.0.0.1:8080 selepas API tersedia. Python 3 diperlukan untuk skrip
 
 NGINX menghidangkan fail statik Tailwind CSS dan Alpine.js serta mengagihkan /api/ secara round robin ke axum-1 dan axum-2. Health menguji sambungan DB dan memulangkan nama instance. Kedua-duanya menggunakan jadual PostgreSQL yang sama. Jika kedua-dua API dicipta semula dengan IP baharu, jalankan docker compose restart web untuk memuat semula alamat.
 
-## API Routes
+## API
 
 | Kaedah | Laluan | Respons berjaya |
 |---|---|---|
