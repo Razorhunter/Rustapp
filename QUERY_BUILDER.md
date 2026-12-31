@@ -1,12 +1,12 @@
-# DB Query Builder • Fasa 2–5
+# DB Query Builder
 
 Semua contoh menggunakan db jenis &PgPool dalam fungsi async yang memulangkan Result. Import yang diperlukan bergantung pada query.
 
 ```rust
-use vantara_kit::{database::{DB, Asc, Desc, Aggregate, Compare}, fields};
+use rust_app::{database::{DB, Asc, Desc, Aggregate, Compare}, fields};
 ```
 
-## Fasa 2 • Carian dan penapis
+## Carian dan penapis
 
 ```rust
 let data = DB::table("items")
@@ -20,7 +20,7 @@ let data = DB::table("items")
 
 or_where bermaksud (semua syarat sebelumnya OR kolum = nilai). Penapis selepas itu menggunakan AND pada keseluruhan kumpulan. Letak syarat wajib seperti tenant_id selepas kumpulan OR. where_between termasuk kedua-dua had. where_in dengan senarai kosong menghasilkan FALSE. ILIKE mengabaikan perbezaan huruf besar dan kecil. % dan _ berfungsi sebagai wildcard.
 
-## Fasa 3 • JOIN, GROUP BY dan HAVING
+## JOIN, GROUP BY dan HAVING
 
 Contoh berikut mengandaikan jadual stock_moves(item_id bigint, qty integer). Migration demo asal kekal. Untuk contoh yang menggunakan jadual sementara, lihat tests/postgres.rs.
 
@@ -37,7 +37,7 @@ let rows = DB::table("items")
 
 join dan left_join menggunakan syarat sama dengan. Gunakan select_as("items.name", "item_name") untuk alias. Panggil group_by berkali-kali untuk beberapa kolum. Compare menyokong Eq, Gt, Gte, Lt dan Lte. Aggregate::Count mengira COUNT(*) termasuk baris LEFT JOIN yang tiada padanan. Agregat berkumpulan mengekalkan jenis asal PostgreSQL. SUM(integer) ialah bigint dan AVG(integer) ialah numeric. Untuk numeric gunakan jenis SQLx yang menyokong decimal atau raw_as dengan cast kepada text. Untuk hasil nullable gunakan Option.
 
-## Fasa 4 • Statistik dan pagination
+## Statistik dan pagination
 
 ```rust
 let q = DB::table("items").where_gt("qty", 0);
@@ -51,7 +51,7 @@ count memulangkan i64 dan mengira bilangan kumpulan jika ada GROUP BY. Ia mengab
 
 Page mengandungi data, total, page, per_page dan last_page. Nombor halaman bermula pada 1. per_page ialah 1 hingga 1000. last_page ialah 0 jika kosong. Gunakan susunan yang unik seperti id. Jangan gabung dengan limit atau offset manual. Dua query dijalankan pada sambungan sama. Jika perlukan snapshot konsisten semasa penulisan serentak, gunakan transaksi REPEATABLE READ sebelum query pertama.
 
-## Fasa 5 • Transaksi, batch, upsert dan SQL
+## Transaksi, batch, upsert dan SQL
 
 ```rust
 let mut tx = DB::begin_transaction(db).await?;
