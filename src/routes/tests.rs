@@ -116,3 +116,42 @@ async fn rejects_wrong_method() {
         StatusCode::METHOD_NOT_ALLOWED
     );
 }
+
+#[tokio::test]
+async fn auth_pages_and_guest_dashboard() {
+    for path in ["/login", "/register", "/forgot-password", "/reset-password"] {
+        let page = response("GET", path).await;
+        assert_eq!(page.status(), StatusCode::OK);
+        assert_eq!(page.headers()["cache-control"], "no-store");
+        assert_eq!(page.headers()["referrer-policy"], "no-referrer");
+    }
+    let dashboard = response("GET", "/dashboard").await;
+    assert_eq!(dashboard.status(), StatusCode::SEE_OTHER);
+    assert_eq!(dashboard.headers()["location"], "/login");
+    assert_eq!(
+        response("GET", "/api/auth/me").await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn auth_rejects_writes_without_csrf_header() {
+    for (path, body) in [
+        ("login", r#"{"email":"a@example.com","password":"test"}"#),
+        (
+            "register",
+            r#"{"name":"A","email":"a@example.com","password":"test","password_confirmation":"test"}"#,
+        ),
+        ("forgot-password", r#"{"email":"a@example.com"}"#),
+        (
+            "reset-password",
+            r#"{"token":"test","password":"test","password_confirmation":"test"}"#,
+        ),
+        ("logout", "{}"),
+    ] {
+        assert_eq!(
+            status("POST", &format!("/api/auth/{path}"), body).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+}

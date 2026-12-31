@@ -1,6 +1,10 @@
 # Standalone development stack; reuses this project's existing pgdata volume.
 # docker compose -f compose.dev.yaml up -d --build --remove-orphans
 services:
+  mailpit:
+    extends:
+      file: compose.yaml
+      service: mailpit
   db:
     extends:
       file: compose.yaml
@@ -13,6 +17,13 @@ services:
     environment:
       DATABASE_URL: postgres://stok:${DB_PASSWORD:-demo_local_only}@db:5432/stok
       POOL_SIZE: ${POOL_SIZE:-8}
+      APP_URL: ${APP_URL:-http://127.0.0.1:8080}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_ENCRYPTION: ${MAIL_ENCRYPTION:-none}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@rustapp.test}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       BIND_ADDR: 127.0.0.1:8000
       CARGO_TARGET_DIR: /app/target
     volumes:

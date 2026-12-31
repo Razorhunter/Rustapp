@@ -12,7 +12,8 @@ pub fn router() -> Router<PgPool> {
     let api = Router::new()
         .route("/", any(not_found))
         .route("/health", get(health::check))
-        .merge(items::routes::router());
+        .merge(items::routes::router())
+        .merge(crate::modules::auth::routes::router());
     api.fallback(not_found)
 }
 
