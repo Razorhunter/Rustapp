@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from scripts import commands
 
 ROOT = Path(__file__).resolve().parent
 MODULES = ROOT / "src/modules"
@@ -414,11 +415,12 @@ def generate(args):
         raise
     if args.mode in ('api', 'both'): print(f'CRUD API: /api/{args.name}')
     if args.mode in ('web', 'both'): print(f'Halaman web: /{args.name}')
-    print('Siap. Jalankan docker compose up -d --build')
+    print('Siap. Jalankan ./rustapp serve (development) atau ./rustapp up (mod biasa).')
 
 def main():
     parser=argparse.ArgumentParser(prog='./rustapp',description='Rustapp Web + API CLI')
     sub=parser.add_subparsers(dest='command')
+    commands.register(sub)
     sub.add_parser('list',help='Senarai arahan')
     sub.add_parser('module:list',help='Senarai folder modul')
     sub.add_parser('crate:name',help='Nama crate untuk import Rust')
@@ -427,11 +429,17 @@ def main():
     rename.add_argument('--dry-run',action='store_true')
     make=sub.add_parser('make:module',help='Jana modul web, API atau kedua-duanya')
     make.add_argument('name',help='Nama modul dan jadual, contoh suppliers')
-    make.add_argument('--mode',choices=('both','api','web'),default='both',help='Lalai: both; web menjana halaman sahaja')
+    make.set_defaults(mode='both')
+    mode = make.add_mutually_exclusive_group()
+    mode.add_argument('--web',dest='mode',action='store_const',const='web',help='Jana halaman web sahaja; tanpa flag menjana web + API')
+    mode.add_argument('--api',dest='mode',action='store_const',const='api',help='Jana CRUD API sahaja; tanpa flag menjana web + API')
     make.add_argument('--fields',help='Lalai name:string. Contoh name:string,active:bool,qty:int')
     make.add_argument('--dry-run',action='store_true',help='Pratonton perubahan')
     make.add_argument('--no-migration',action='store_true',help='Guna jadual sedia ada')
     args=parser.parse_args()
+    if hasattr(args, 'operation'):
+        args.operation(args)
+        return
     if args.command in (None,'list'):
         parser.print_help()
         return
@@ -448,5 +456,10 @@ def main():
 
 if __name__=='__main__':
     try: main()
-    except (ValueError,OSError,subprocess.CalledProcessError) as exc:
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except subprocess.CalledProcessError as exc:
+        print(f'Ralat: arahan gagal (kod {exc.returncode}).', file=sys.stderr)
+        sys.exit(exc.returncode if exc.returncode > 0 else 128 - exc.returncode)
+    except (ValueError,OSError) as exc:
         sys.exit(f'Ralat: {exc}')

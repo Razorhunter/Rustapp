@@ -38,13 +38,15 @@ class GeneratorTests(unittest.TestCase):
         for name in ('items', 'api', 'assets', 'js', '../bad', 'match'):
             self.run_cli('make:module', name, success=False)
             self.assertEqual(before, self.snapshot())
-        self.run_cli('make:module', 'about', '--mode', 'web', '--fields', 'qty:int', success=False)
+        self.run_cli('make:module', 'about', '--web', '--fields', 'qty:int', success=False)
+        self.assertEqual(before, self.snapshot())
+        self.run_cli('make:module', 'about', '--web', '--api', success=False)
         self.assertEqual(before, self.snapshot())
 
     def test_all_modes_and_repeated_registration(self):
         self.run_cli('make:module', 'suppliers', '--fields', 'name:string,qty:int,active:bool,price:bigint,note:text')
-        self.run_cli('make:module', 'products', '--mode', 'api', '--no-migration')
-        self.run_cli('make:module', 'about', '--mode', 'web')
+        self.run_cli('make:module', 'products', '--api', '--no-migration')
+        self.run_cli('make:module', 'about', '--web')
         self.assertTrue((self.root / 'src/modules/suppliers/web.rs').exists())
         self.assertTrue((self.root / 'web/views/suppliers/index.html').exists())
         self.assertFalse((self.root / 'web/views/products').exists())
