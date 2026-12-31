@@ -10,6 +10,7 @@ Jalankan dari root projek dengan Python 3.11+ (atau Python 3.9–3.10 dengan Car
 | `./rustapp serve` | Bina imej dan start development dengan auto reload |
 | `./rustapp down` | Stop environment aktif; kekalkan volume database dan cache |
 | `./rustapp build` | Compile binary Rust debug dalam container |
+| `./rustapp clean` | Bersihkan hasil compile Rust dalam volume development |
 | `./rustapp check` | Semak compilation semua target |
 | `./rustapp test` | Jalankan ujian Rust |
 | `./rustapp fmt` | Format fail Rust pada host melalui container |
@@ -37,6 +38,8 @@ Jalankan dari root projek dengan Python 3.11+ (atau Python 3.9–3.10 dengan Car
 Command Cargo menggunakan container sementara tanpa membuka port aplikasi dan berkongsi cache development. `build` hanya compile Rust; binary berada dalam volume `dev_target` pada `/app/target/debug/app` (atau `release/app`), bukan folder `target` host. Gunakan `up` untuk membina imej biasa termasuk aset web. `test` menjalankan ujian yang tidak ditanda ignored; ujian PostgreSQL yang ignored perlu dijalankan berasingan dengan DB ujian.
 
 `migrate` menggunakan database projek yang sama, bukan DB ujian. Semak SQL sebelum menjalankannya; fail migration yang telah digunakan tidak boleh dipadam atau diubah. Tiada command reset database disediakan. `down` tidak memadam volume.
+
+`clean` memadam kandungan hasil compile debug/release dalam volume `dev_target`, sambil mengekalkan direktori mount `/app/target`. Source code, database, cache dependency yang dimuat turun dan imej Docker dikekalkan. Build seterusnya akan compile semula. Untuk development, gunakan `./rustapp down`, `./rustapp clean`, kemudian `./rustapp serve` supaya watcher tidak membina semula ketika pembersihan berjalan.
 
 ## Menjana modul
 

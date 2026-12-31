@@ -88,6 +88,11 @@ def run(args):
         cargo(['run', '--locked', '--bin', 'app', '--', 'migrate'])
     elif name == 'build':
         cargo(['build', '--locked', '--bin', 'app'] + (['--release'] if args.release else []))
+    elif name == 'clean':
+        # Keep the volume mount itself: removing it fails under read-only /app.
+        execute(compose(DEV) + ['run', '--rm', '--no-deps', '--build', '-T',
+                               'app', 'find', '/app/target', '-xdev', '-mindepth', '1', '-delete'])
+        print('Hasil compile Rust dibersihkan. Volume dan database dikekalkan.')
     elif name == 'check':
         cargo(['check', '--locked', '--all-targets'])
     elif name == 'test':
@@ -116,6 +121,7 @@ def register(sub):
         'down': 'Stop environment aktif; kekalkan volume database',
         'serve': 'Start development dengan auto reload',
         'build': 'Compile aplikasi dalam container development',
+        'clean': 'Bersihkan hasil compile Rust dalam volume development',
         'check': 'Semak compilation error',
         'test': 'Jalankan unit test Rust',
         'fmt': 'Format source Rust menggunakan rustfmt',

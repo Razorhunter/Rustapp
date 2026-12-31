@@ -161,6 +161,7 @@ Buka http://127.0.0.1:8000/items dan http://127.0.0.1:8000/api/items. Node diper
 CLI membungkus operasi Docker supaya Rust tidak wajib dipasang pada host:
 
     ./rustapp build
+    ./rustapp clean
     ./rustapp check
     ./rustapp test
     ./rustapp fmt --check
