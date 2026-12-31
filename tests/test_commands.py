@@ -85,7 +85,7 @@ if 'ps' in sys.argv[1:]:
         self.assertEqual(calls[-1][-2:], ['--', '--check'])
 
     def test_tools_use_one_off_container_without_publishing_ports(self):
-        for command in ('build', 'check', 'test', 'clippy', 'migrate'):
+        for command in ('build', 'clean', 'check', 'test', 'clippy', 'migrate'):
             _, calls = self.run_cli(command)
             self.assertIn('--rm', calls[-1])
             self.assertIn('--no-deps', calls[-1])
