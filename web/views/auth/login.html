@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Log masuk • Rustapp</title>
+<link rel="stylesheet" href="/style.css"><script defer src="/js/auth.js"></script></head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex items-center justify-center p-6" data-auth-page="login">
+<main class="w-full max-w-md"><a class="block text-center text-teal-700 font-bold tracking-widest mb-8" href="/">RUSTAPP</a>
+<section class="bg-white rounded-xl border p-8 shadow-sm"><h1 class="text-2xl font-bold">Log masuk</h1><p class="mt-2 mb-6 text-slate-500">Selamat kembali. Log masuk ke akaun anda.</p>
+<form id="auth-form" class="grid gap-5"><label class="grid gap-2 text-sm font-medium" for="email">E-mel<input id="email" name="email" type="email" autocomplete="email" required maxlength="254"></label><label class="grid gap-2 text-sm font-medium" for="password">Kata laluan<input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+<p id="auth-message" role="status" aria-live="polite" class="text-sm" hidden></p>
+<button id="auth-submit" class="rounded-lg bg-teal-700 text-white py-3 font-semibold" type="submit">Log masuk</button></form>
+<nav class="mt-6 grid gap-3 text-sm text-teal-700"><a href="/forgot-password">Lupa kata laluan?</a><span>Belum ada akaun? <a href="/register">Daftar</a></span></nav></section></main></body></html>

@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+# Read-only commands and dry runs must not mutate the checkout's bytecode cache.
+sys.dont_write_bytecode = True
 from scripts import commands
 
 ROOT = Path(__file__).resolve().parent
@@ -21,6 +23,8 @@ TYPES = {
     'int': ('i32','INTEGER'), 'bigint': ('i64','BIGINT'),
     'bool': ('bool','BOOLEAN')
 }
+RESERVED.update(('auth', 'users', 'login', 'register', 'dashboard',
+                 'auth_sessions', 'password_reset_tokens', 'auth_rate_limits'))
 
 def check(ok, message):
     if not ok:

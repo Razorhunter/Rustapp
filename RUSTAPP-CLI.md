@@ -117,4 +117,4 @@ CLI membaca `[lib].name`, kemudian `[package].name` dengan sempang ditukar kepad
 
 `python3 scripts/module.py suppliers` ialah alias kepada `./rustapp make:module suppliers` dan kini turut menjana CRUD serta migration. Gunakan `--dry-run` untuk pratonton.
 
-Demo ini belum mempunyai autentikasi. Modul yang didaftarkan tersedia kepada semua pengguna yang boleh mencapai aplikasi.
+Modul auth default tersedia; lihat [AUTH.md](AUTH.md). Nama `auth`, `users`, `login`, `register`, `dashboard` dan jadual auth dikhaskan. Modul hasil generator masih public sehingga dipasang guard auth.

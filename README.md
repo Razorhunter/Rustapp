@@ -1,6 +1,6 @@
 # Rustapp — Web + API
 
-Demo tempatan tanpa login. Perlukan Docker Engine, Compose v2 dan Python 3.11+ untuk CLI, serta Internet untuk build pertama. Jalankan dari folder ini.
+Aplikasi contoh dengan modul auth default (login, register dan reset kata laluan). Perlukan Docker Engine, Compose v2 dan Python 3.11+ untuk CLI, serta Internet untuk build pertama. Jalankan dari folder ini.
 
     ./rustapp up
     docker compose ps
@@ -12,6 +12,12 @@ Buka http://127.0.0.1:8080 selepas API tersedia. Smoke test mencipta satu SKU ra
     for i in 1 2 3 4; do curl -fsS http://127.0.0.1:8080/api/health; echo; done
 
 Axum menghidangkan halaman HTML, aset Tailwind CSS/Alpine.js dan API JSON daripada aplikasi yang sama. NGINX mengagihkan semua permintaan secara round robin ke axum-1 dan axum-2. Health menguji sambungan DB dan memulangkan nama instance. Kedua-duanya menggunakan jadual PostgreSQL yang sama. Compose menunggu kedua-dua API sihat sebelum memulakan NGINX. Resolver Docker membolehkan NGINX memuat semula alamat API apabila container dicipta semula (memerlukan NGINX 1.27.3+).
+
+## Login, register dan lupa kata laluan
+
+Buka [Register](http://127.0.0.1:8080/register), [Login](http://127.0.0.1:8080/login) atau [Lupa kata laluan](http://127.0.0.1:8080/forgot-password). Selepas login, pengguna masuk ke `/dashboard`. Untuk local, e-mel reset boleh dibaca dalam [Mailpit](http://127.0.0.1:8025). Tiada akaun default; daftar akaun sendiri.
+
+Panduan API, SMTP, sesi dan cara melindungi handler ada dalam [AUTH.md](AUTH.md). Inventori dan modul hasil generator masih public sehingga dipasang guard auth.
 
 ## API
 
@@ -181,4 +187,4 @@ Jika API berulang kali restart dengan `VersionMissing(N)`, DB sudah mempunyai mi
 - `python3 tests/smoke.py` menguji halaman, aset dan CRUD API melalui NGINX dengan DB sebenar. Guna `--base-url http://127.0.0.1:8000` untuk server Axum terus.
 - docker compose down mengekalkan volume pgdata. Pilihan -v memadam data.
 - Sebelum permulaan pertama, salin .env.example ke .env jika mahu menukar DB_PASSWORD. Gunakan nilai rawak alfanumerik. Compose membaca .env dan menghantar DATABASE_URL ke kedua-dua API.
-- Ini demo tempatan tanpa login atau TLS. Jangan dedahkan terus ke Internet. Carian dibuat pada semua rekod dalam pelayar dan suntingan terakhir mengatasi perubahan terdahulu.
+- Ini demo tempatan; inventori masih public dan TLS belum dikonfigurasi. Jangan dedahkan terus ke Internet. Carian dibuat pada semua rekod dalam pelayar dan suntingan terakhir mengatasi perubahan terdahulu.
