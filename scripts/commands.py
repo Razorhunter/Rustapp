@@ -142,7 +142,7 @@ def register(sub):
     commands['test'].add_argument('--nocapture', action='store_true', help='Paparkan output ujian')
     commands['fmt'].add_argument('--check', action='store_true', help='Semak format tanpa mengubah fail')
     commands['clippy'].add_argument('--strict', action='store_true', help='Anggap warning sebagai error')
-    commands['logs'].add_argument('service', nargs='?', choices=('app', 'db', 'api1', 'api2', 'web', 'db-test'))
+    commands['logs'].add_argument('service', nargs='?', choices=('app', 'db', 'api1', 'api2', 'web', 'db-test', 'mailpit'))
     commands['logs'].add_argument('-f', '--follow', action='store_true')
     commands['logs'].add_argument('--tail', type=nonnegative, default=100)
     commands['shell'].add_argument('shell_command', nargs=argparse.REMAINDER, help='Pilihan: -- pwd')

@@ -35,7 +35,7 @@ class GeneratorTests(unittest.TestCase):
         before = self.snapshot()
         self.run_cli('make:module', 'suppliers', '--dry-run')
         self.assertEqual(before, self.snapshot())
-        for name in ('items', 'api', 'assets', 'js', '../bad', 'match'):
+        for name in ('items', 'api', 'assets', 'js', '../bad', 'match', 'auth', 'users', 'login', 'register', 'dashboard'):
             self.run_cli('make:module', name, success=False)
             self.assertEqual(before, self.snapshot())
         self.run_cli('make:module', 'about', '--web', '--fields', 'qty:int', success=False)

@@ -4,7 +4,8 @@ use sqlx::PgPool;
 use tower_http::services::{ServeDir, ServeFile};
 
 pub fn router() -> Router<PgPool> {
-    let web = Router::new().merge(items::web::router());
+    let web = Router::new().merge(items::web::router())
+        .merge(crate::modules::auth::web::router());
     web.nest_service("/assets", ServeDir::new("web/public"))
         // Keep existing asset URLs working for the inventory page.
         .nest_service("/js", ServeDir::new("web/js"))
