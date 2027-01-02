@@ -17,7 +17,7 @@ Axum menghidangkan halaman HTML, aset Tailwind CSS/Alpine.js dan API JSON daripa
 
 Buka [Register](http://127.0.0.1:8080/register), [Login](http://127.0.0.1:8080/login) atau [Lupa kata laluan](http://127.0.0.1:8080/forgot-password). Selepas login, pengguna masuk ke `/dashboard`. Untuk local, e-mel reset boleh dibaca dalam [Mailpit](http://127.0.0.1:8025). Tiada akaun default; daftar akaun sendiri.
 
-Panduan API, SMTP, sesi dan cara melindungi handler ada dalam [AUTH.md](AUTH.md). Inventori dan modul hasil generator masih public sehingga dipasang guard auth.
+Panduan [Bearer token untuk mobile dan Postman](AUTH.md#api-bearer-mobile-postman-cli), SMTP, sesi dan cara melindungi handler ada dalam [AUTH.md](AUTH.md). Inventori dan modul hasil generator masih public sehingga dipasang guard auth.
 
 ## API
 

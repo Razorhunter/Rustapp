@@ -23,6 +23,11 @@ pub async fn private_response(request: Request, next: Next) -> Response {
 }
 pub fn router() -> Router<PgPool> {
     Router::new()
+        .route(
+            "/auth/token",
+            post(super::api::issue).delete(super::api::revoke),
+        )
+        .route("/auth/token/me", get(super::api::me))
         .route("/auth/register", post(controller::register))
         .route("/auth/login", post(controller::login))
         .route("/auth/logout", post(controller::logout))

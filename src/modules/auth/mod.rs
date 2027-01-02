@@ -1,3 +1,5 @@
+mod api;
+pub use api::ApiUser;
 mod controller;
 mod mail;
 pub mod routes;

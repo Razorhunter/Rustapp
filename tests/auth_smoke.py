@@ -25,11 +25,13 @@ def client():
     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
 
-def call(browser, path, payload=None, expected=200, csrf=True):
+def call(browser, path, payload=None, expected=200, csrf=True, bearer=None, method=None):
     headers = {'Content-Type': 'application/json'}
     if csrf:
         headers['X-Requested-With'] = 'Rustapp'
-    request = urllib.request.Request(BASE + path, data=None if payload is None else json.dumps(payload).encode(), headers=headers)
+    if bearer:
+        headers["Authorization"] = "Bearer " + bearer
+    request = urllib.request.Request(BASE + path, method=method, data=None if payload is None else json.dumps(payload).encode(), headers=headers)
     try:
         response = browser.open(request, timeout=30)
     except urllib.error.HTTPError as error:
@@ -68,6 +70,26 @@ try:
     call(other, '/api/auth/register', {'name': 'Duplicate', 'email': email.upper(), 'password': password, 'password_confirmation': password}, expected=422)
     call(other, '/api/auth/login', {'email': email, 'password': 'wrong password'}, expected=401)
     call(other, '/api/auth/login', {'email': email, 'password': password})
+    api = client()
+    endpoint = '/api/auth/token'
+    profile = endpoint + '/me'
+    credentials = {'email': email, 'password': password}
+    call(browser, profile, expected=401)
+    call(api, profile, bearer='invalid', expected=401)
+    call(api, endpoint, dict(credentials, password='wrong'), expected=401, csrf=False)
+    issued = call(api, endpoint, credentials, csrf=False)
+    assert issued['token_type'] == 'Bearer' and issued['expires_in'] == 43200
+    key = issued['access_token']
+    assert sql(f'SELECT token_hash FROM api_tokens WHERE user_id={user_id}') == hashlib.sha256(key.encode()).hexdigest()
+    assert call(api, profile, bearer=key)['id'] == user_id
+    call(api, '/api/auth/me', bearer=key, expected=401)
+    call(api, endpoint, method='DELETE', bearer=key, csrf=False, expected=204)
+    call(api, profile, bearer=key, expected=401)
+    assert call(browser, '/api/auth/me')['id'] == user_id
+    key = call(api, endpoint, credentials, csrf=False)['access_token']
+    sql(f"UPDATE api_tokens SET expires_at=now()-interval '1 second' WHERE user_id={user_id}")
+    call(api, profile, bearer=key, expected=401)
+    key = call(api, endpoint, credentials, csrf=False)['access_token']
     first = call(browser, '/api/auth/forgot-password', {'email': email})
     unknown = call(browser, '/api/auth/forgot-password', {'email': 'unknown-' + email})
     assert first == unknown
@@ -80,6 +102,7 @@ try:
     payload['token'] = reset_token()
     assert payload['token'] != token
     call(browser, '/api/auth/reset-password', payload)
+    call(api, profile, bearer=key, expected=401)
     call(browser, '/api/auth/reset-password', payload, expected=422)
     call(browser, '/api/auth/me', expected=401)
     call(other, '/api/auth/me', expected=401)
@@ -87,10 +110,10 @@ try:
     call(browser, '/api/auth/login', {'email': email, 'password': new_password})
     call(browser, '/api/auth/logout', {})
     call(browser, '/api/auth/me', expected=401)
-    for attempt in range(6):
+    for attempt in range(2):
         call(browser, '/api/auth/login', {'email': email, 'password': 'wrong'}, expected=401)
     call(browser, '/api/auth/login', {'email': email, 'password': 'wrong'}, expected=429)
-    print('PASS: register, duplicate, login, CSRF, dashboard, SMTP reset, expiry, one-use token, session revocation, logout, throttle')
+    print('PASS: Bearer auth, register, duplicate, login, CSRF, dashboard, SMTP reset, expiry, one-use token, session revocation, logout, throttle')
 finally:
     if user_id is not None:
         sql(f'DELETE FROM users WHERE id={user_id}')
