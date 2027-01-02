@@ -88,9 +88,20 @@ pub async fn login(
     Json(input): Json<Login>,
 ) -> Result<Response, AuthError> {
     sec::csrf(&headers)?;
-    sec::limit(&db, "login:global", 300).await?;
+    let (mut tx, user) = authenticate(&db, input).await?;
+    let response = session(&mut tx, user, &headers, StatusCode::OK).await?;
+    tx.commit().await?;
+    Ok(response)
+}
+
+// Keep the user lock until the session or API token is issued so reset cannot race login.
+pub(super) async fn authenticate(
+    db: &PgPool,
+    input: Login,
+) -> Result<(sqlx::Transaction<'static, sqlx::Postgres>, User), AuthError> {
+    sec::limit(db, "login:global", 300).await?;
     let email = sec::email(&input.email)?;
-    sec::limit(&db, &format!("login:{email}"), 10).await?;
+    sec::limit(db, &format!("login:{email}"), 10).await?;
     if input.password.len() > 128 {
         return Err(invalid("Kata laluan terlalu panjang."));
     }
@@ -114,10 +125,9 @@ pub async fn login(
     if !sec::verify(input.password, hash).await? {
         return Err(unauthorized());
     }
-    let response = session(&mut tx, User { id, name, email }, &headers, StatusCode::OK).await?;
-    tx.commit().await?;
-    Ok(response)
+    Ok((tx, User { id, name, email }))
 }
+
 pub async fn me(super::AuthUser(user): super::AuthUser) -> Json<User> {
     Json(user)
 }
@@ -206,6 +216,10 @@ pub async fn reset(
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM auth_sessions WHERE user_id=$1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM api_tokens WHERE user_id=$1")
         .bind(id)
         .execute(&mut *tx)
         .await?;

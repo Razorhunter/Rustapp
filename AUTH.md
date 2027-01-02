@@ -12,9 +12,23 @@ Modul `src/modules/auth/` menyediakan borang web dan API JSON dengan sesi cookie
 
 Selepas register/login, browser dibawa ke dashboard. Guest yang membuka dashboard dialihkan ke login. Demo inventori `/items` dan `/api/items` masih public; memasang modul auth tidak secara automatik melindungi semua modul. Email verification, remember-me, roles dan MFA belum disediakan.
 
-## API
+## API Bearer (mobile, Postman, CLI)
 
-Semua POST memerlukan `Content-Type: application/json` dan `X-Requested-With: Rustapp`. API menggunakan cookie yang sama dengan web; simpan cookie dalam cookie jar untuk klien bukan browser. Tiada token bearer dikeluarkan. Permintaan browser cross-origin tidak dibenarkan.
+Guna akaun yang sama dengan web, tanpa cookie atau header CSRF. Login berkongsi had percubaan dengan web.
+
+    base=http://127.0.0.1:8080/api/auth/token
+    curl -X POST "$base" -H 'Content-Type: application/json' -d '{"email":"user@example.com","password":"contoh-password"}'
+    # Salin access_token daripada respons ke pemboleh ubah TOKEN
+    curl "$base/me" -H "Authorization: Bearer $TOKEN"
+    curl -i -X DELETE "$base" -H "Authorization: Bearer $TOKEN"
+
+Login memulangkan 200 dengan `access_token`, `token_type` (Bearer), `expires_in` (43200 saat) dan `user`. Hanya hash token disimpan. Gunakan HTTPS di luar localhost. GET me memulangkan profil; DELETE membatalkan token semasa sahaja (204). Token tiada, salah, luput atau dibatalkan: 401. Reset kata laluan membatalkan semua token dan sesi pengguna.
+
+Untuk melindungi handler API, tambah parameter `crate::modules::auth::ApiUser(user): crate::modules::auth::ApiUser` sebelum extractor body. Guard ini hanya menerima Bearer, bukan cookie.
+
+## API sesi web
+
+Semua POST memerlukan `Content-Type: application/json` dan `X-Requested-With: Rustapp`. API menggunakan cookie yang sama dengan web; simpan cookie dalam cookie jar untuk klien bukan browser. Permintaan browser cross-origin tidak dibenarkan.
 
 | Kaedah dan endpoint | Input / hasil |
 | --- | --- |
